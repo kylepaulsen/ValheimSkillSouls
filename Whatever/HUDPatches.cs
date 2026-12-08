@@ -7,16 +7,27 @@ namespace Whatever
     [HarmonyPatch]
     internal static class HudPatches
     {
+        private const float DiffFadeDuration = 3f;
+
         private static TextMeshProUGUI PlayerXPLabel;
+        private static TextMeshProUGUI XPDiffLabel;
+
         private static float _displayedXP;
+        private static int _lastKnownTargetXP;
         private static bool _hasInitializedXP;
+
+        private static int _pendingDelta;
+        private static float _diffFadeTimer;
 
         [HarmonyPatch(typeof(Hud), "Awake")]
         [HarmonyPostfix]
         private static void AwakePostfix(Hud __instance)
         {
             _displayedXP = 0f;
+            _lastKnownTargetXP = 0;
             _hasInitializedXP = false;
+            _pendingDelta = 0;
+            _diffFadeTimer = 0f;
 
             // Grab an existing TMP label so we inherit a valid font & shader
             TMP_Text template = __instance.m_staminaText ?? __instance.GetComponentInChildren<TMP_Text>(true);
@@ -32,8 +43,31 @@ namespace Whatever
                 hudRoot = __instance.transform;
             }
 
-            GameObject statObject = Object.Instantiate(template.gameObject, hudRoot);
-            statObject.name = "SkillSoulsXPHUDLabel";
+            PlayerXPLabel = CreateHudLabel(template, hudRoot, "SkillSoulsXPHUDLabel", 18f, new Vector2(50f, 16f), new Vector2(280f, 28f));
+            if (PlayerXPLabel == null)
+            {
+                return;
+            }
+
+            // Second label placed to the right of PlayerXPLabel
+            XPDiffLabel = CreateHudLabel(template, hudRoot, "SkillSoulsXPDiffLabel", 14f, new Vector2(220f, 20f), new Vector2(180f, 20f));
+            if (XPDiffLabel != null)
+            {
+                XPDiffLabel.text = string.Empty;
+                XPDiffLabel.alpha = 0f;
+            }
+        }
+
+        private static TextMeshProUGUI CreateHudLabel(
+            TMP_Text template,
+            Transform parent,
+            string objectName,
+            float fontSize,
+            Vector2 anchoredPosition,
+            Vector2 sizeDelta)
+        {
+            GameObject statObject = Object.Instantiate(template.gameObject, parent);
+            statObject.name = objectName;
 
             // Remove any game scripts attached to the cloned object so Valheim doesn't overwrite it
             foreach (MonoBehaviour script in statObject.GetComponents<MonoBehaviour>())
@@ -44,24 +78,25 @@ namespace Whatever
                 }
             }
 
-            PlayerXPLabel = statObject.GetComponent<TextMeshProUGUI>();
-            if (PlayerXPLabel == null)
+            TextMeshProUGUI label = statObject.GetComponent<TextMeshProUGUI>();
+            if (label == null)
             {
-                return;
+                return null;
             }
 
-            PlayerXPLabel.text = "Hello World";
-            PlayerXPLabel.fontSize = 18f;
-            PlayerXPLabel.alignment = TextAlignmentOptions.Left;
+            label.text = string.Empty;
+            label.fontSize = fontSize;
+            label.alignment = TextAlignmentOptions.Left;
 
-            RectTransform rect = PlayerXPLabel.rectTransform;
+            RectTransform rect = label.rectTransform;
             rect.anchorMin = new Vector2(0f, 0f);
             rect.anchorMax = new Vector2(0f, 0f);
             rect.pivot = new Vector2(0f, 0f);
-            rect.anchoredPosition = new Vector2(50f, 16f);
-            rect.sizeDelta = new Vector2(280f, 28f);
+            rect.anchoredPosition = anchoredPosition;
+            rect.sizeDelta = sizeDelta;
 
             statObject.SetActive(true);
+            return label;
         }
 
         [HarmonyPatch(typeof(Hud), "Update")]
@@ -80,24 +115,43 @@ namespace Whatever
                 int.TryParse(raw, out targetXP);
             }
 
-            float delta = targetXP - _displayedXP;
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
 
-            // Snap on first read so loading into a world doesn't count up from 0
+            // Snap on first read so loading into a world doesn't count up from 0 or show a startup diff
             if (!_hasInitializedXP)
             {
                 _displayedXP = targetXP;
+                _lastKnownTargetXP = targetXP;
                 _hasInitializedXP = true;
             }
-            else if (Mathf.Abs(delta) > 1.5f)
+            else if (targetXP != _lastKnownTargetXP)
+            {
+                int stepDelta = targetXP - _lastKnownTargetXP;
+                _lastKnownTargetXP = targetXP;
+
+                // If previous delta had already finished fading, start fresh; otherwise stack
+                if (_diffFadeTimer <= 0f)
+                {
+                    _pendingDelta = stepDelta;
+                }
+                else
+                {
+                    _pendingDelta += stepDelta;
+                }
+
+                // Reset fade timer whenever a new XP change arrives
+                _diffFadeTimer = DiffFadeDuration;
+            }
+
+            // Chase targetXP on the main label
+            float delta = targetXP - _displayedXP;
+            if (Mathf.Abs(delta) > 1.5f)
             {
                 float diff = Mathf.Abs(delta);
-
-                // ~3.0s for a 100,000 gap; >= diff / 1.0f keeps small diffs under ~1s
                 float curveSpeed = (diff * 3.25f) + 10f;
                 float oneSecondFloor = diff / 1.0f;
                 float speed = Mathf.Max(curveSpeed, oneSecondFloor);
 
-                float dt = Mathf.Min(Time.deltaTime, 0.05f);
                 _displayedXP = Mathf.MoveTowards(_displayedXP, targetXP, speed * dt);
             }
             else
@@ -107,6 +161,38 @@ namespace Whatever
 
             int shownXP = Mathf.RoundToInt(_displayedXP);
             PlayerXPLabel.text = $"<color=#fc5>☀ {shownXP:N0}";
+
+            UpdateDiffLabel(dt);
+        }
+
+        private static void UpdateDiffLabel(float dt)
+        {
+            if (XPDiffLabel == null)
+            {
+                return;
+            }
+
+            if (_diffFadeTimer > 0f && _pendingDelta != 0)
+            {
+                _diffFadeTimer = Mathf.Max(0f, _diffFadeTimer - dt);
+
+                string sign = _pendingDelta > 0 ? "+" : "-";
+                string hexColor = _pendingDelta > 0 ? "#fc5" : "#f66";
+                int absDelta = Mathf.Abs(_pendingDelta);
+
+                XPDiffLabel.text = $"<color={hexColor}>{sign}{absDelta:N0}";
+                XPDiffLabel.alpha = Mathf.Clamp01(_diffFadeTimer / DiffFadeDuration);
+
+                if (_diffFadeTimer <= 0f)
+                {
+                    _pendingDelta = 0;
+                    XPDiffLabel.text = string.Empty;
+                }
+            }
+            else
+            {
+                XPDiffLabel.alpha = 0f;
+            }
         }
     }
 }

@@ -4,7 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace Whatever
+namespace SkillSouls
 {
     [HarmonyPatch(typeof(SkillsDialog), nameof(SkillsDialog.Setup))]
     public static class SkillsDialogRowControlsPatch
@@ -44,7 +44,7 @@ namespace Whatever
                 return;
 
             int currentXP = 0;
-            if (player.m_customData.TryGetValue(Whatever.PlayerXPKey, out string raw)) {
+            if (player.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string raw)) {
                 int.TryParse(raw, out currentXP);
             }
 
@@ -429,7 +429,7 @@ namespace Whatever
 
             int currentXP = 0;
             if (player.m_customData != null &&
-                player.m_customData.TryGetValue(Whatever.PlayerXPKey, out string raw))
+                player.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string raw))
             {
                 int.TryParse(raw, out currentXP);
             }
@@ -470,7 +470,7 @@ namespace Whatever
             player.OnSkillLevelup(lastSkillType, lastSkillLv);
 
             int newXP = Mathf.Max(0, currentXP - totalStagedCost);
-            player.m_customData[Whatever.PlayerXPKey] = newXP.ToString();
+            player.m_customData[SkillSouls.PlayerXPKey] = newXP.ToString();
 
             totalStagedCost = 0;
             foreach (var skillType in new List<Skills.SkillType>(stagedSkillDeltas.Keys))
@@ -527,7 +527,7 @@ namespace Whatever
 
             int currentXP = 0;
             if (player.m_customData != null &&
-                player.m_customData.TryGetValue(Whatever.PlayerXPKey, out string raw))
+                player.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string raw))
             {
                 int.TryParse(raw, out currentXP);
             }
@@ -599,7 +599,7 @@ namespace Whatever
             totalStagedCost += cost;
 
             int currentXP = 0;
-            if (player.m_customData.TryGetValue(Whatever.PlayerXPKey, out string raw)) {
+            if (player.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string raw)) {
                 int.TryParse(raw, out currentXP);
             }
 

@@ -5,7 +5,7 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
-namespace Whatever {
+namespace SkillSouls {
 
     [HarmonyPatch]
     internal static class ExpSystemPatches {
@@ -99,10 +99,10 @@ namespace Whatever {
             // Manual adjustments
             CreatureToMaxDamage["DvergerMageSupport"] = 150;
 
-            // Whatever.logger.LogInfo($"=============== Creature Highest Damages ==================");
+            // SkillSouls.logger.LogInfo($"=============== Creature Highest Damages ==================");
             // foreach (var name in CreatureToMaxDamage.Keys) {
             //     var damage = CreatureToMaxDamage[name];
-            //     Whatever.logger.LogInfo($"{name}: {damage}");
+            //     SkillSouls.logger.LogInfo($"{name}: {damage}");
             // }
         }
 
@@ -117,7 +117,7 @@ namespace Whatever {
             try {
                 BuildCreatureToMaxDamageTable(__instance.m_prefabs);
             } catch (Exception ex) {
-                Whatever.logger.LogWarning($"Failed to build creature max damage table: {ex}");
+                SkillSouls.logger.LogWarning($"Failed to build creature max damage table: {ex}");
             }
         }
 
@@ -140,13 +140,13 @@ namespace Whatever {
                 return;
 
             int currentXP = 0;
-            if (localPlayer.m_customData.TryGetValue(Whatever.PlayerXPKey, out string raw)) {
+            if (localPlayer.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string raw)) {
                 int.TryParse(raw, out currentXP);
             }
 
             int newXP = exp + currentXP;
-            // Whatever.logger.LogInfo($"Awarding XP: {exp}, NewXP: {newXP}");
-            localPlayer.m_customData[Whatever.PlayerXPKey] = newXP.ToString();
+            // SkillSouls.logger.LogInfo($"Awarding XP: {exp}, NewXP: {newXP}");
+            localPlayer.m_customData[SkillSouls.PlayerXPKey] = newXP.ToString();
         }
 
         [HarmonyPatch(typeof(Game), "Start")]
@@ -195,7 +195,7 @@ namespace Whatever {
             string[] biomeStrs = {"Meadows", "BlackForest", "Swamp", "Mountain", "Plains", "Mistlands", "AshLands", "DeepNorth"};
             var b = creatureBiomeLevel < 0 || creatureBiomeLevel >= biomeStrs.Length ? "Unknown" : biomeStrs[creatureBiomeLevel];
 
-            // Whatever.logger.LogInfo($"~~~ Creature killed! Name: {creatureName}, Biome: {b}, HP: {__instance.m_health}, MaxDam: {creatureMaxDamage}, Exp: {exp}");
+            // SkillSouls.logger.LogInfo($"~~~ Creature killed! Name: {creatureName}, Biome: {b}, HP: {__instance.m_health}, MaxDam: {creatureMaxDamage}, Exp: {exp}");
             ZRoutedRpc.instance?.InvokeRoutedRPC(
                 ZRoutedRpc.Everybody,
                 "OnCreatureDeathXP",
@@ -213,12 +213,12 @@ namespace Whatever {
                 return;
 
             string currentXP = "0";
-            if (__instance.m_customData.TryGetValue(Whatever.PlayerXPKey, out string raw)) {
+            if (__instance.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string raw)) {
                 currentXP = raw;
             }
-            // Whatever.logger.LogInfo($"Player Death! Dropping Exp: {currentXP}");
-            __instance.m_customData[Whatever.PlayerGraveXPKey] = currentXP;
-            __instance.m_customData[Whatever.PlayerXPKey] = "0";
+            // SkillSouls.logger.LogInfo($"Player Death! Dropping Exp: {currentXP}");
+            __instance.m_customData[SkillSouls.PlayerGraveXPKey] = currentXP;
+            __instance.m_customData[SkillSouls.PlayerXPKey] = "0";
         }
 
         // TombStone patches =================================
@@ -235,19 +235,19 @@ namespace Whatever {
                 return;
 
             int currentXP = 0;
-            if (player.m_customData.TryGetValue(Whatever.PlayerXPKey, out string rawCurXp)) {
+            if (player.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string rawCurXp)) {
                 int.TryParse(rawCurXp, out currentXP);
             }
 
             int droppedXP = 0;
-            if (player.m_customData.TryGetValue(Whatever.PlayerGraveXPKey, out string raw)) {
+            if (player.m_customData.TryGetValue(SkillSouls.PlayerGraveXPKey, out string raw)) {
                 int.TryParse(raw, out droppedXP);
             }
 
             int newXp = currentXP + droppedXP;
-            // Whatever.logger.LogInfo($"Tombstone interact! Picking up lost EXP: {droppedXP}. New total EXP: {newXp}");
-            player.m_customData[Whatever.PlayerGraveXPKey] = "0";
-            player.m_customData[Whatever.PlayerXPKey] = newXp.ToString();
+            // SkillSouls.logger.LogInfo($"Tombstone interact! Picking up lost EXP: {droppedXP}. New total EXP: {newXp}");
+            player.m_customData[SkillSouls.PlayerGraveXPKey] = "0";
+            player.m_customData[SkillSouls.PlayerXPKey] = newXp.ToString();
         }
 
         // SpawnSystem patches =================================
@@ -281,7 +281,7 @@ namespace Whatever {
 
             if (_creatureToBiomeLevelBuilt || spawnSystem?.m_spawnLists == null) return;
 
-            //  Whatever.logger.LogInfo($"=============== building CreatureToBiomeLevel ==================");
+            //  SkillSouls.logger.LogInfo($"=============== building CreatureToBiomeLevel ==================");
             CreatureToBiomeLevel.Clear();
 
             foreach (var list in spawnSystem.m_spawnLists) {
@@ -355,12 +355,12 @@ namespace Whatever {
 
             _creatureToBiomeLevelBuilt = true;
 
-            // Whatever.logger.LogInfo($"=============== Biome Levels ==================");
+            // SkillSouls.logger.LogInfo($"=============== Biome Levels ==================");
             // string[] biomeStrs = {"Meadows", "BlackForest", "Swamp", "Mountain", "Plains", "Mistlands", "AshLands", "DeepNorth"};
             // foreach (var name in CreatureToBiomeLevel.Keys) {
             //     var level = CreatureToBiomeLevel[name];
             //     var b = level < 0 || level >= biomeStrs.Length ? "Unknown" : biomeStrs[level];
-            //     Whatever.logger.LogInfo($"{name}: {b}");
+            //     SkillSouls.logger.LogInfo($"{name}: {b}");
             // }
         }
     }

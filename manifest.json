@@ -1,6 +1,6 @@
 {
-    "name": "RandSpawn",
-    "description": "Where are you?",
+    "name": "SkillSouls",
+    "description": "Dark Souls leveling in Valheim.",
     "website_url": "",
     "version_number": "1.0.0",
     "dependencies": {

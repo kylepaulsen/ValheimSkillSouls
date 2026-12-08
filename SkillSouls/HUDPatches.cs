@@ -2,7 +2,7 @@ using HarmonyLib;
 using TMPro;
 using UnityEngine;
 
-namespace Whatever
+namespace SkillSouls
 {
     [HarmonyPatch]
     internal static class HudPatches
@@ -110,7 +110,7 @@ namespace Whatever
 
             var player = Player.m_localPlayer;
             int targetXP = 0;
-            if (player.m_customData.TryGetValue(Whatever.PlayerXPKey, out string raw))
+            if (player.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string raw))
             {
                 int.TryParse(raw, out targetXP);
             }

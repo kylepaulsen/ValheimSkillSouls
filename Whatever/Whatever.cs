@@ -20,8 +20,6 @@ namespace Whatever {
         const string pluginVersion = "1.0.0";
         public static ManualLogSource logger = BepInEx.Logging.Logger.CreateLogSource(pluginName);
         public static SpawnSystem activeSpawnSystem;
-        public static Dictionary<string, int> CreatureToBiomeLevel = new Dictionary<string, int>();
-        public static Dictionary<string, int> CreatureToMaxDamage = new Dictionary<string, int>();
         public static string PlayerXPKey = "SkillSouls_PlayerXP";
         public static string PlayerGraveXPKey = "SkillSouls_PlayerGraveXP";
 

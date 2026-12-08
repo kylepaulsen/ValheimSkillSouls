@@ -43,8 +43,6 @@ namespace Whatever
             if (skillList == null || elements == null || skillsFrame == null)
                 return;
 
-            Whatever.logger.LogInfo("Setting up GUI!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-
             int currentXP = 0;
             if (player.m_customData.TryGetValue(Whatever.PlayerXPKey, out string raw)) {
                 int.TryParse(raw, out currentXP);
@@ -590,11 +588,6 @@ namespace Whatever
             Skills.Skill target = player?.GetSkills()?.GetSkillList()?.Find(s => s.m_info.m_skill == skillType);
             if (target == null || (delta != 1 && delta != -1))
                 return;
-
-            // target.m_level = Mathf.Clamp(target.m_level + delta, 0f, 100f);
-            // target.m_accumulator = 0f;
-
-            // int level = Mathf.FloorToInt(target.m_level);
 
             var baseLevel = currentSkillLevels[skillType];
             stagedSkillDeltas[skillType] += delta;

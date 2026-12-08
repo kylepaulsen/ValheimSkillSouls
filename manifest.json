@@ -1,0 +1,10 @@
+{
+    "name": "RandSpawn",
+    "description": "Where are you?",
+    "website_url": "",
+    "version_number": "1.0.0",
+    "dependencies": {
+        "BepInEx/BepInEx_core": "5.4.2110",
+        "BepInEx/BepInEx_pack_0Harmony2": "2.3.3"
+    }
+}

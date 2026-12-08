@@ -138,11 +138,11 @@ namespace SkillSouls
 
             ScrollRect scrollRect = tr.Field<ScrollRect>("skillListScrollRect").Value;
             Scrollbar scrollbar = tr.Field<Scrollbar>("scrollbar").Value;
-            if (scrollRect != null)
-            {
-                scrollRect.scrollSensitivity = 30f;
-                scrollRect.movementType = ScrollRect.MovementType.Clamped;
-            }
+            // if (scrollRect != null)
+            // {
+            //     scrollRect.scrollSensitivity = 30f;
+            //     scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            // }
             if (scrollRect != null && scrollbar != null && listRoot != null)
             {
                 RectTransform scrollRectTransform = scrollRect.transform as RectTransform;

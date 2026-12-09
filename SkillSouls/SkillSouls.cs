@@ -22,6 +22,8 @@ namespace SkillSouls {
         public static SpawnSystem activeSpawnSystem;
         public static string PlayerXPKey = "SkillSouls_PlayerXP";
         public static string PlayerGraveXPKey = "SkillSouls_PlayerGraveXP";
+        // This remembers the last tombstone created, so the player can only recaim from that ts.
+        public static string PlayerGraveIDKey = "SkillSouls_PlayerGraveID";
 
         private static Harmony harmony;
 

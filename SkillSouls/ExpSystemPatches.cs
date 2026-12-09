@@ -10,8 +10,11 @@ namespace SkillSouls {
     [HarmonyPatch]
     internal static class ExpSystemPatches {
 
-        public static Dictionary<string, int> CreatureToBiomeLevel = new Dictionary<string, int>();
-        public static Dictionary<string, int> CreatureToMaxDamage = new Dictionary<string, int>();
+        private static Dictionary<string, int> CreatureToBiomeLevel = new Dictionary<string, int>();
+        private static Dictionary<string, int> CreatureToMaxDamage = new Dictionary<string, int>();
+
+        private static readonly int TombXpHash = "SkillSouls_XP".GetStableHashCode();
+        private static readonly int TombIdHash = "SkillSouls_TombId".GetStableHashCode();
 
         private static Dictionary<string, double> creatureAdjustments = new Dictionary<string, double> {
             ["Blob"] = 0.5,
@@ -231,19 +234,107 @@ namespace SkillSouls {
 
         // Player patches =================================
 
+        private static System.Collections.IEnumerator ProcessTombstoneAfterDelay(
+            Player player,
+            Vector3 deathPos,
+            Quaternion deathRot,
+            long tombId,
+            string droppedXP)
+        {
+            yield return new WaitForSeconds(1f);
+
+            if (player == null)
+                yield break;
+
+            int graveXp = int.TryParse(droppedXP, out int xp) ? xp : 0;
+            long localPlayerId = Game.instance?.GetPlayerProfile()?.GetPlayerID() ?? player.GetPlayerID();
+
+            TombStone targetTombstone = FindUnprocessedPlayerTombstone(localPlayerId);
+
+            if (targetTombstone == null && graveXp > 0) {
+                GameObject tombstonePrefab = Traverse.Create(player).Field<GameObject>("m_tombstone").Value;
+                if (tombstonePrefab != null) {
+                    GameObject go = UnityEngine.Object.Instantiate(tombstonePrefab, deathPos, deathRot);
+                    targetTombstone = go.GetComponent<TombStone>();
+
+                    PlayerProfile profile = Game.instance?.GetPlayerProfile();
+                    if (targetTombstone != null && profile != null) {
+                        targetTombstone.Setup(profile.GetName(), profile.GetPlayerID());
+                    }
+                }
+            }
+
+            if (targetTombstone != null) {
+                AttachSoulData(targetTombstone, tombId, graveXp);
+            }
+        }
+
+        private static TombStone FindUnprocessedPlayerTombstone(long playerId) {
+            // foreach (TombStone ts in UnityEngine.Object.FindObjectsOfType<TombStone>()) {
+            foreach (TombStone ts in UnityEngine.Object.FindObjectsByType<TombStone>(FindObjectsSortMode.None)) {
+                if (ts == null)
+                    continue;
+
+                ZNetView nview = ts.GetComponent<ZNetView>();
+                ZDO zdo = nview != null && nview.IsValid() ? nview.GetZDO() : null;
+
+                // Already marked as processed (even if 0 XP was attached)
+                if (zdo != null && zdo.GetLong(TombIdHash, 0) != 0)
+                    continue;
+
+                long ownerId = Traverse.Create(ts).Field<long>("m_playerId").Value;
+                if (ownerId == 0L && zdo != null) {
+                    ownerId = zdo.GetLong("owner".GetStableHashCode(), 0L);
+                }
+
+                if (playerId != 0L && ownerId != 0L && ownerId != playerId)
+                    continue;
+
+                return ts;
+            }
+
+            return null;
+        }
+
+        private static void AttachSoulData(TombStone tombstone, long tombId, int xp) {
+            ZNetView nview = tombstone.GetComponent<ZNetView>();
+            if (nview == null || !nview.IsValid())
+                return;
+
+            if (!nview.IsOwner())
+                nview.ClaimOwnership();
+
+            ZDO zdo = nview.GetZDO();
+            if (zdo == null)
+                return;
+
+            zdo.Set(TombXpHash, xp);
+            zdo.Set(TombIdHash, tombId);
+        }
+
         [HarmonyPatch(typeof(Player), "OnDeath")]
         [HarmonyPostfix]
         private static void PlayerOnDeathPostfix(Player __instance) {
             if (__instance == null || __instance != Player.m_localPlayer)
                 return;
 
+            Vector3 deathPos = __instance.GetCenterPoint();
+            Quaternion deathRot = __instance.transform.rotation;
+
             string currentXP = "0";
             if (__instance.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string raw)) {
                 currentXP = raw;
             }
+
+            // This is the player's "key" to be able to reclaim their souls. It will change if they die again.
+            var tombId = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
             // SkillSouls.logger.LogInfo($"Player Death! Dropping Exp: {currentXP}");
             __instance.m_customData[SkillSouls.PlayerGraveXPKey] = currentXP;
             __instance.m_customData[SkillSouls.PlayerXPKey] = "0";
+            __instance.m_customData[SkillSouls.PlayerGraveIDKey] = tombId.ToString();
+
+            __instance.StartCoroutine(ProcessTombstoneAfterDelay(__instance, deathPos, deathRot, tombId, currentXP));
         }
 
         // TombStone patches =================================
@@ -264,15 +355,93 @@ namespace SkillSouls {
                 int.TryParse(rawCurXp, out currentXP);
             }
 
-            int droppedXP = 0;
-            if (player.m_customData.TryGetValue(SkillSouls.PlayerGraveXPKey, out string raw)) {
-                int.TryParse(raw, out droppedXP);
+            int cachedDroppedXP = 0;
+            if (player.m_customData.TryGetValue(SkillSouls.PlayerGraveXPKey, out string rawDXP)) {
+                int.TryParse(rawDXP, out cachedDroppedXP);
             }
 
-            int newXp = currentXP + droppedXP;
-            // SkillSouls.logger.LogInfo($"Tombstone interact! Picking up lost EXP: {droppedXP}. New total EXP: {newXp}");
-            player.m_customData[SkillSouls.PlayerGraveXPKey] = "0";
-            player.m_customData[SkillSouls.PlayerXPKey] = newXp.ToString();
+            long graveId = 0;
+            if (player.m_customData.TryGetValue(SkillSouls.PlayerGraveIDKey, out string rawGID)) {
+                long.TryParse(rawGID, out graveId);
+            }
+
+            ZDO zdo = nview.GetZDO();
+            if (zdo != null) {
+                long tombId = zdo.GetLong(TombIdHash, 0);
+                if (tombId == 0 || tombId != graveId)
+                    return;
+
+                int storedXp = zdo.GetInt(TombXpHash, 0);
+                if (storedXp > 0) {
+                    if (!nview.IsOwner())
+                        nview.ClaimOwnership();
+
+                    zdo.Set(TombXpHash, 0);
+                    player.m_customData[SkillSouls.PlayerGraveXPKey] = "0";
+                    player.m_customData[SkillSouls.PlayerXPKey] = (currentXP + storedXp).ToString();
+                    return;
+                }
+            }
+
+            if (cachedDroppedXP > 0) {
+                // if this code is running, something went wrong with getting the tombstone xp
+                int newXp = currentXP + cachedDroppedXP;
+                player.m_customData[SkillSouls.PlayerGraveXPKey] = "0";
+                player.m_customData[SkillSouls.PlayerXPKey] = newXp.ToString();
+            }
+        }
+
+        [HarmonyPatch(typeof(TombStone), "UpdateDespawn")]
+        [HarmonyPrefix]
+        private static bool UpdateDespawnPrefix(TombStone __instance) {
+            if (__instance == null)
+                return true;
+
+            ZNetView nview = __instance.GetComponent<ZNetView>();
+            if (nview == null || !nview.IsValid())
+                return true;
+
+            ZDO zdo = nview.GetZDO();
+            if (zdo == null)
+                return true;
+
+            int storedXp = zdo.GetInt(TombXpHash, 0);
+            if (storedXp <= 0)
+                return true; // No soul XP stored; let vanilla UpdateDespawn handle it normally
+
+            Player ownerPlayer = Traverse.Create(__instance).Method("FindOwner").GetValue<Player>();
+            if (ownerPlayer != null) {
+                long tombId = zdo.GetLong(TombIdHash, 0L);
+                long playerGraveId = 0L;
+                if (ownerPlayer.m_customData != null &&
+                    ownerPlayer.m_customData.TryGetValue(SkillSouls.PlayerGraveIDKey, out string rawGID)) {
+                    long.TryParse(rawGID, out playerGraveId);
+                }
+
+                // Only wipe XP if this tombstone was stamped with an old tombId that no longer matches
+                if (tombId != 0L && tombId != playerGraveId) {
+                    if (!nview.IsOwner())
+                        nview.ClaimOwnership();
+
+                    zdo.Set(TombXpHash, 0);
+                    return true;
+                }
+            }
+
+            // Keep alive while unclaimed soul XP belongs to the current death (or owner isn't loaded)
+            return false;
+        }
+
+        [HarmonyPatch(typeof(TombStone), "GetHoverText")]
+        [HarmonyPostfix]
+        private static void GetHoverTextPostfix(TombStone __instance, ref string __result) {
+            if (!string.IsNullOrEmpty(__result) || __instance == null)
+                return;
+
+            string rawText = $"[<color=yellow><b>$KEY_Use</b></color>] Reclaim Souls";
+            __result = Localization.instance != null
+                ? Localization.instance.Localize(rawText)
+                : rawText;
         }
 
         // SpawnSystem patches =================================

@@ -56,9 +56,23 @@ namespace SkillSouls {
             Heightmap.Biome.DeepNorth
         };
 
+        public static BiomeLevels GetBiomeLevelAtPos(Vector3 pos) {
+            Heightmap hm = Heightmap.FindHeightmap(pos);
+            Heightmap.Biome biome = hm != null
+                ? hm.GetBiome(pos)
+                : (WorldGenerator.instance?.GetBiome(pos.x, pos.z) ?? Heightmap.Biome.None);
+
+            // If standing on a border ("Meadows, BlackForest"), take the first entry
+            string biomeName = biome.ToString().Split(',')[0].Trim();
+
+            return Enum.TryParse(biomeName, ignoreCase: true, out BiomeLevels level)
+                ? level
+                : BiomeLevels.Unknown;
+        }
+
         private static void BuildCreatureToMaxDamageTable(List<GameObject> prefabs) {
             CreatureToMaxDamage.Clear();
-
+            // SkillSouls.logger.LogInfo($"=============== Creature Highest Damages ==================");
             foreach (var prefab in prefabs) {
                 if (!prefab || prefab.GetComponent<Player>() || !prefab.TryGetComponent<Humanoid>(out var h))
                     continue;
@@ -67,6 +81,8 @@ namespace SkillSouls {
                 if (CreatureToMaxDamage.ContainsKey(prefabName) && CreatureToMaxDamage[prefabName] > 0) {
                     continue;
                 }
+
+                // SkillSouls.logger.LogInfo($"------- {prefabName}");
 
                 int max = 0;
                 void CheckItems(IEnumerable<GameObject> items) {
@@ -83,27 +99,28 @@ namespace SkillSouls {
                             d.m_fire + d.m_frost + d.m_lightning + d.m_poison // + d.m_spirit
                         );
 
+                        // SkillSouls.logger.LogInfo($"    {d.m_damage} {d.m_blunt} {d.m_slash} {d.m_pierce} {d.m_fire} {d.m_frost} {d.m_lightning} {d.m_poison}");
+
                         if (total > max) max = total;
                     }
                 }
 
+                // SkillSouls.logger.LogInfo($"  defaultItems:");
                 CheckItems(h.m_defaultItems);
+                // SkillSouls.logger.LogInfo($"  randomWeapon:");
                 CheckItems(h.m_randomWeapon);
+                // SkillSouls.logger.LogInfo($"  randomSets:");
                 if (h.m_randomSets != null)
                     foreach (var set in h.m_randomSets)
                         CheckItems(set?.m_items);
 
                 CreatureToMaxDamage[Utils.GetPrefabName(prefab)] = max;
+                // SkillSouls.logger.LogInfo($"    Max: {max}");
             }
 
             // Manual adjustments
             CreatureToMaxDamage["DvergerMageSupport"] = 150;
-
-            // SkillSouls.logger.LogInfo($"=============== Creature Highest Damages ==================");
-            // foreach (var name in CreatureToMaxDamage.Keys) {
-            //     var damage = CreatureToMaxDamage[name];
-            //     SkillSouls.logger.LogInfo($"{name}: {damage}");
-            // }
+            CreatureToMaxDamage["Seeker"] = 120;
         }
 
         // ZNetScene patches =================================
@@ -171,8 +188,16 @@ namespace SkillSouls {
             string creatureName = Utils.GetPrefabName(__instance.gameObject);
             Vector3 deathPos = __instance.transform.position;
 
-            int creatureMaxDamage = CreatureToMaxDamage.TryGetValue(creatureName, out var maxD) ? maxD : 0;
-            int creatureBiomeLevel = CreatureToBiomeLevel.TryGetValue(creatureName, out var bLvl) ? bLvl : 8;
+            if (!CreatureToMaxDamage.TryGetValue(creatureName, out var creatureMaxDamage)) {
+                SkillSouls.logger.LogWarning($"WARNING!!!!!!!! Creature {creatureName} does not have a max damage entry. Using 0.");
+                creatureMaxDamage = 0;
+            }
+            if (!CreatureToBiomeLevel.TryGetValue(creatureName, out var creatureBiomeLevel)) {
+                var biomeLevel = GetBiomeLevelAtPos(deathPos);
+                biomeLevel = biomeLevel == BiomeLevels.Unknown ? BiomeLevels.Meadows : biomeLevel;
+                creatureBiomeLevel = (int)biomeLevel;
+                SkillSouls.logger.LogWarning($"WARNING!!!!!!!! Creature {creatureName} does not have biome level assigned to them. Using {creatureBiomeLevel}.");
+            }
 
             var healthPower = 0.6;
             var damagePower = 1.3;
@@ -192,10 +217,10 @@ namespace SkillSouls {
                 ) * starMult
             );
 
-            string[] biomeStrs = {"Meadows", "BlackForest", "Swamp", "Mountain", "Plains", "Mistlands", "AshLands", "DeepNorth"};
-            var b = creatureBiomeLevel < 0 || creatureBiomeLevel >= biomeStrs.Length ? "Unknown" : biomeStrs[creatureBiomeLevel];
+            // string[] biomeStrs = {"Meadows", "BlackForest", "Swamp", "Mountain", "Plains", "Mistlands", "AshLands", "DeepNorth"};
+            // var b = creatureBiomeLevel < 0 || creatureBiomeLevel >= biomeStrs.Length ? "Unknown" : biomeStrs[creatureBiomeLevel];
+            // SkillSouls.logger.LogInfo($"~~~ Creature killed! Name: {creatureName}, Biome: {b}, Biome Lv: {creatureBiomeLevel}, HP: {__instance.m_health}, MaxDam: {creatureMaxDamage}, Lv: {__instance.GetLevel()}, Exp: {exp}");
 
-            // SkillSouls.logger.LogInfo($"~~~ Creature killed! Name: {creatureName}, Biome: {b}, HP: {__instance.m_health}, MaxDam: {creatureMaxDamage}, Exp: {exp}");
             ZRoutedRpc.instance?.InvokeRoutedRPC(
                 ZRoutedRpc.Everybody,
                 "OnCreatureDeathXP",
@@ -305,17 +330,24 @@ namespace SkillSouls {
             }
 
             // Manually added creatures:
+            CreatureToBiomeLevel["Skeleton_Meadows"] = (int)BiomeLevels.Meadows;
+            CreatureToBiomeLevel["Skeleton_Meadows_noarcher"] = (int)BiomeLevels.Meadows;
             CreatureToBiomeLevel["Eikthyr"] = (int)BiomeLevels.Meadows; // Eikthyr
             CreatureToBiomeLevel["Skeleton"] = (int)BiomeLevels.BlackForest;
+            CreatureToBiomeLevel["Skeleton_NoArcher"] = (int)BiomeLevels.BlackForest;
             CreatureToBiomeLevel["Skeleton_Poison"] = (int)BiomeLevels.BlackForest;
             CreatureToBiomeLevel["Ghost"] = (int)BiomeLevels.BlackForest;
             CreatureToBiomeLevel["Skeleton_Hildir"] = (int)BiomeLevels.BlackForest;
             CreatureToBiomeLevel["gd_king"] = (int)BiomeLevels.BlackForest; // The Elder
+            CreatureToBiomeLevel["Skeleton_Swamps_noarcher"] = (int)BiomeLevels.Swamp;
             CreatureToBiomeLevel["Bonemass"] = (int)BiomeLevels.Swamp;
             CreatureToBiomeLevel["Serpent"] = (int)BiomeLevels.Swamp;
             CreatureToBiomeLevel["Draugr"] = (int)BiomeLevels.Swamp;
+            CreatureToBiomeLevel["Draugr_Ranged"] = (int)BiomeLevels.Swamp;
             CreatureToBiomeLevel["Surtling"] = (int)BiomeLevels.Swamp;
             CreatureToBiomeLevel["BogWitchKvastur"] = (int)BiomeLevels.Swamp;
+            CreatureToBiomeLevel["Skeleton_Mountains"] = (int)BiomeLevels.Mountain;
+            CreatureToBiomeLevel["Skeleton_Mountains_noarcher"] = (int)BiomeLevels.Mountain;
             CreatureToBiomeLevel["Bat"] = (int)BiomeLevels.Mountain;
             CreatureToBiomeLevel["Bat_Swamp"] = (int)BiomeLevels.Mountain;
             CreatureToBiomeLevel["Ulv"] = (int)BiomeLevels.Mountain;
@@ -342,6 +374,8 @@ namespace SkillSouls {
             CreatureToBiomeLevel["JotunWarriorDualWield"] = (int)BiomeLevels.DeepNorth;
             CreatureToBiomeLevel["BlobMork"] = (int)BiomeLevels.DeepNorth;
             CreatureToBiomeLevel["BlobMorkMini"] = (int)BiomeLevels.DeepNorth;
+            CreatureToBiomeLevel["DvergerDeepNorth"] = (int)BiomeLevels.DeepNorth;
+            CreatureToBiomeLevel["GoblinDeepNorth"] = (int)BiomeLevels.DeepNorth;
             CreatureToBiomeLevel["FrozenKing"] = (int)BiomeLevels.DeepNorth; // Kall Fimbulbringer phase 1
             CreatureToBiomeLevel["Aspect_Eikthyr"] = (int)BiomeLevels.DeepNorth;
             CreatureToBiomeLevel["Aspect_Elder"] = (int)BiomeLevels.DeepNorth;

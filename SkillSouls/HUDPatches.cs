@@ -8,6 +8,7 @@ namespace SkillSouls
     internal static class HudPatches
     {
         private const float DiffFadeDuration = 3f;
+        private const float ChaseStartDelay = 1f;
 
         private static TextMeshProUGUI PlayerXPLabel;
         private static TextMeshProUGUI XPDiffLabel;
@@ -15,6 +16,7 @@ namespace SkillSouls
         private static float _displayedXP;
         private static int _lastKnownTargetXP;
         private static bool _hasInitializedXP;
+        private static float _chaseDelayTimer;
 
         private static int _pendingDelta;
         private static float _diffFadeTimer;
@@ -26,6 +28,7 @@ namespace SkillSouls
             _displayedXP = 0f;
             _lastKnownTargetXP = 0;
             _hasInitializedXP = false;
+            _chaseDelayTimer = 0f;
             _pendingDelta = 0;
             _diffFadeTimer = 0f;
 
@@ -122,12 +125,21 @@ namespace SkillSouls
             {
                 _displayedXP = targetXP;
                 _lastKnownTargetXP = targetXP;
+                _chaseDelayTimer = 0f;
                 _hasInitializedXP = true;
             }
             else if (targetXP != _lastKnownTargetXP)
             {
+                // True only if already waiting on a delay or already chasing toward the previous target
+                bool alreadyChasingOrDelayed = _chaseDelayTimer > 0f || Mathf.Abs(_lastKnownTargetXP - _displayedXP) > 1.5f;
+
                 int stepDelta = targetXP - _lastKnownTargetXP;
                 _lastKnownTargetXP = targetXP;
+
+                if (!alreadyChasingOrDelayed)
+                {
+                    _chaseDelayTimer = ChaseStartDelay;
+                }
 
                 // If previous delta had already finished fading, start fresh; otherwise stack
                 if (_diffFadeTimer <= 0f)
@@ -143,20 +155,27 @@ namespace SkillSouls
                 _diffFadeTimer = DiffFadeDuration;
             }
 
-            // Chase targetXP on the main label
-            float delta = targetXP - _displayedXP;
-            if (Mathf.Abs(delta) > 1.5f)
+            if (_chaseDelayTimer > 0f)
             {
-                float diff = Mathf.Abs(delta);
-                float curveSpeed = (diff * 3.25f) + 10f;
-                float oneSecondFloor = diff / 1.0f;
-                float speed = Mathf.Max(curveSpeed, oneSecondFloor);
-
-                _displayedXP = Mathf.MoveTowards(_displayedXP, targetXP, speed * dt);
+                _chaseDelayTimer = Mathf.Max(0f, _chaseDelayTimer - dt);
             }
             else
             {
-                _displayedXP = targetXP;
+                // Chase targetXP on the main label
+                float delta = targetXP - _displayedXP;
+                if (Mathf.Abs(delta) > 1.5f)
+                {
+                    float diff = Mathf.Abs(delta);
+                    float curveSpeed = (diff * 3.25f) + 10f;
+                    float oneSecondFloor = diff / 1.0f;
+                    float speed = Mathf.Max(curveSpeed, oneSecondFloor);
+
+                    _displayedXP = Mathf.MoveTowards(_displayedXP, targetXP, speed * dt);
+                }
+                else
+                {
+                    _displayedXP = targetXP;
+                }
             }
 
             int shownXP = Mathf.RoundToInt(_displayedXP);

@@ -25,16 +25,18 @@ namespace SkillSouls {
 
         private static Harmony harmony;
 
-        // internal static ConfigEntry<Int32> ValidSpawnRadiusNear;
+        internal static ConfigEntry<bool> RestingRequiredToLevelUp;
+        internal static bool GetRestingRequiredToLevelUp => RestingRequiredToLevelUp != null ? RestingRequiredToLevelUp.Value : true;
 
-
-        // internal static float SpawnRadiusNear => ValidSpawnRadiusNear != null ? Math.Max(0f, (float) ValidSpawnRadiusNear.Value) : 100f;
+        internal static ConfigEntry<float> SoulsGainMultiplier;
+        internal static float GetSoulsGainMultiplier => SoulsGainMultiplier != null ? Math.Max(0f, (float) SoulsGainMultiplier.Value) : 1f;
 
         //The Awake() method is run at the very start when the game is initialized.
         public void Awake() {
             // Binds the configuration, the passed variable will always reflect the current value set
             Config.SaveOnConfigSet = false;   // Disable saving when binding each following config
-            // ValidSpawnRadiusNear = Config.Bind("General", "ValidSpawnRadiusNear", 100, "The minimum distance from the map center (start temple) a random spawn can be picked at, in meters. A random point is chosen from the ring between ValidSpawnRadiusNear and ValidSpawnRadiusFar, so this keeps spawns away from the start area. Must be smaller than ValidSpawnRadiusFar.");
+            RestingRequiredToLevelUp = Config.Bind("General", "RestingRequiredToLevelUp", true, "Do you need to be resting near a fire to level up?");
+            SoulsGainMultiplier = Config.Bind("General", "SoulsGainMultiplier", 1f, "Multiply the souls you gain by this amount. Values under 1.0 means more grinding to level up.");
             Config.Save();   // Save only once
             Config.SaveOnConfigSet = true;   // Re-enable saving on config changes
 

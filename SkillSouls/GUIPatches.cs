@@ -124,9 +124,9 @@ namespace SkillSouls
 
                 plusBtn.onClick.RemoveAllListeners();
                 plusBtn.onClick.AddListener(() => AdjustSkill(row, costText, frameExpLabel, minusBtn, plusBtn, player, skillType, 1));
-
-                UpdatePlusButtons(__instance, player);
             }
+
+            UpdatePlusButtons(__instance, player);
 
             RectTransform listRoot = tr.Field<RectTransform>("m_listRoot").Value;
             float baseListSize = tr.Field<float>("m_baseListSize").Value;
@@ -424,6 +424,17 @@ namespace SkillSouls
             if (player == null)
                 return;
 
+            SEMan seMan = player.GetSEMan();
+            var isResting = seMan != null && seMan.HaveStatusEffect(SEMan.s_statusEffectResting);
+            var byCampfire = seMan != null && seMan.HaveStatusEffect(SEMan.s_statusEffectCampFire);
+            var isAllowedToLevelUp = (isResting && byCampfire) || !SkillSouls.GetRestingRequiredToLevelUp;
+
+            if (!isAllowedToLevelUp)
+            {
+                MessageHud.instance.ShowMessage(MessageHud.MessageType.Center, "Must be resting to level up.");
+                return;
+            }
+
             if (totalStagedCost <= 0 && !HasAnyStagedDelta())
                 return;
 
@@ -535,6 +546,11 @@ namespace SkillSouls
             int remainingXP = currentXP - totalStagedCost;
             int count = Mathf.Min(skillList.Count, elements.Count);
 
+            SEMan seMan = player.GetSEMan();
+            var isResting = seMan != null && seMan.HaveStatusEffect(SEMan.s_statusEffectResting);
+            var byCampfire = seMan != null && seMan.HaveStatusEffect(SEMan.s_statusEffectCampFire);
+            var isAllowedToLevelUp = (isResting && byCampfire) || !SkillSouls.GetRestingRequiredToLevelUp;
+
             for (int i = 0; i < count; i++)
             {
                 Skills.Skill skill = skillList[i];
@@ -564,7 +580,7 @@ namespace SkillSouls
                 if (plusBtn == null)
                     continue;
 
-                if (currentDisplayedLevel >= 100)
+                if (!isAllowedToLevelUp || currentDisplayedLevel >= 100)
                 {
                     SetButtonInteractable(plusBtn, false);
                     continue;

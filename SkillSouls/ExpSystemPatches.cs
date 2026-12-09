@@ -144,7 +144,7 @@ namespace SkillSouls {
                 int.TryParse(raw, out currentXP);
             }
 
-            int newXP = exp + currentXP;
+            int newXP = Mathf.RoundToInt(exp * SkillSouls.GetSoulsGainMultiplier) + currentXP;
             // SkillSouls.logger.LogInfo($"Awarding XP: {exp}, NewXP: {newXP}");
             localPlayer.m_customData[SkillSouls.PlayerXPKey] = newXP.ToString();
         }

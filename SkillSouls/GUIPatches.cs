@@ -59,6 +59,7 @@ namespace SkillSouls
             labelRect.sizeDelta = new Vector2(90f, 45f);
             labelRect.anchoredPosition = new Vector2(0f, 0f);
             frameExpLabel.text = $"☀ {currentXP:N0}";
+            frameExpLabel.fontSize = 17f;
 
             totalStagedCost = 0;
 
@@ -641,13 +642,17 @@ namespace SkillSouls
                 }
             }
 
-            float barValue = Mathf.Clamp01(newLevel / 100f);
+            float baseBarValue = Mathf.Clamp01(newLevel / 100f);
+            float totalSkill = player.GetSkills().GetSkillLevel(skillType) + stagedSkillDeltas[skillType];
+            float totalBarValue = Mathf.Clamp01(totalSkill / 100f);
             foreach (GuiBar bar in row.GetComponentsInChildren<GuiBar>(true))
             {
-                if (bar.gameObject.name == "levelbar" || bar.gameObject.name == "levelbar_total")
-                {
+                if (bar.gameObject.name == "levelbar") {
                     bar.SetMaxValue(1f);
-                    bar.SetValue(barValue);
+                    bar.SetValue(baseBarValue);
+                } else if (bar.gameObject.name == "levelbar_total") {
+                    bar.SetMaxValue(1f);
+                    bar.SetValue(totalBarValue);
                 }
             }
         }

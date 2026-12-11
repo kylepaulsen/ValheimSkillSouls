@@ -1,3 +1,4 @@
+using System;
 using HarmonyLib;
 using TMPro;
 using UnityEngine;
@@ -7,25 +8,26 @@ namespace SkillSouls
     [HarmonyPatch]
     internal static class HudPatches
     {
-        private const float DiffFadeDuration = 3f;
-        private const float ChaseStartDelay = 1f;
+        private const float DiffFadeDuration = 4f;
+        private const float ChaseStartDelay = 1.75f;
 
         private static TextMeshProUGUI PlayerXPLabel;
         private static TextMeshProUGUI XPDiffLabel;
 
-        private static float _displayedXP;
+        private static double _displayedXP;
         private static int _lastKnownTargetXP;
         private static bool _hasInitializedXP;
         private static float _chaseDelayTimer;
 
         private static int _pendingDelta;
         private static float _diffFadeTimer;
+        private static float _XPDiffLabelXOffset;
 
         [HarmonyPatch(typeof(Hud), "Awake")]
         [HarmonyPostfix]
         private static void AwakePostfix(Hud __instance)
         {
-            _displayedXP = 0f;
+            _displayedXP = 0;
             _lastKnownTargetXP = 0;
             _hasInitializedXP = false;
             _chaseDelayTimer = 0f;
@@ -46,14 +48,14 @@ namespace SkillSouls
                 hudRoot = __instance.transform;
             }
 
-            PlayerXPLabel = CreateHudLabel(template, hudRoot, "SkillSoulsXPHUDLabel", 18f, new Vector2(50f, 16f), new Vector2(280f, 28f));
+            PlayerXPLabel = CreateHudLabel(template, hudRoot, "SkillSoulsXPHUDLabel", 18f, new Vector2(50f, 12f), new Vector2(280f, 36f));
             if (PlayerXPLabel == null)
             {
                 return;
             }
 
             // Second label placed to the right of PlayerXPLabel
-            XPDiffLabel = CreateHudLabel(template, hudRoot, "SkillSoulsXPDiffLabel", 14f, new Vector2(220f, 20f), new Vector2(180f, 20f));
+            XPDiffLabel = CreateHudLabel(template, hudRoot, "SkillSoulsXPDiffLabel", 14f, new Vector2(220f, 17f), new Vector2(180f, 24f));
             if (XPDiffLabel != null)
             {
                 XPDiffLabel.text = string.Empty;
@@ -69,7 +71,7 @@ namespace SkillSouls
             Vector2 anchoredPosition,
             Vector2 sizeDelta)
         {
-            GameObject statObject = Object.Instantiate(template.gameObject, parent);
+            GameObject statObject = UnityEngine.Object.Instantiate(template.gameObject, parent);
             statObject.name = objectName;
 
             // Remove any game scripts attached to the cloned object so Valheim doesn't overwrite it
@@ -77,7 +79,7 @@ namespace SkillSouls
             {
                 if (!(script is TMP_Text))
                 {
-                    Object.Destroy(script);
+                    UnityEngine.Object.Destroy(script);
                 }
             }
 
@@ -100,6 +102,13 @@ namespace SkillSouls
 
             statObject.SetActive(true);
             return label;
+        }
+
+        private static float approximateNumberWidth(int num, float perCharWidth = 16f)
+        {
+            int digits = Mathf.Max(Mathf.FloorToInt(Mathf.Log10(num)) + 1, 1);
+            int chars = digits + Mathf.FloorToInt((digits - 1) / 3);
+            return chars * perCharWidth;
         }
 
         [HarmonyPatch(typeof(Hud), "Update")]
@@ -131,7 +140,7 @@ namespace SkillSouls
             else if (targetXP != _lastKnownTargetXP)
             {
                 // True only if already waiting on a delay or already chasing toward the previous target
-                bool alreadyChasingOrDelayed = _chaseDelayTimer > 0f || Mathf.Abs(_lastKnownTargetXP - _displayedXP) > 1.5f;
+                bool alreadyChasingOrDelayed = _chaseDelayTimer > 0f || Math.Abs(_lastKnownTargetXP - _displayedXP) > 1.5;
 
                 int stepDelta = targetXP - _lastKnownTargetXP;
                 _lastKnownTargetXP = targetXP;
@@ -153,6 +162,7 @@ namespace SkillSouls
 
                 // Reset fade timer whenever a new XP change arrives
                 _diffFadeTimer = DiffFadeDuration;
+                _XPDiffLabelXOffset = Mathf.Max(approximateNumberWidth(targetXP), approximateNumberWidth((int)Math.Round(_displayedXP))) + 90f;
             }
 
             if (_chaseDelayTimer > 0f)
@@ -162,15 +172,19 @@ namespace SkillSouls
             else
             {
                 // Chase targetXP on the main label
-                float delta = targetXP - _displayedXP;
-                if (Mathf.Abs(delta) > 1.5f)
+                double diff = targetXP - _displayedXP;
+                var absDiff = Math.Abs(diff);
+                if (absDiff > 1.5f)
                 {
-                    float diff = Mathf.Abs(delta);
-                    float curveSpeed = (diff * 3.25f) + 10f;
-                    float oneSecondFloor = diff / 1.0f;
-                    float speed = Mathf.Max(curveSpeed, oneSecondFloor);
-
-                    _displayedXP = Mathf.MoveTowards(_displayedXP, targetXP, speed * dt);
+                    var curveSpeed = (absDiff * 3.25) + 10;
+                    var oneSecondFloor = absDiff / 1.0f;
+                    var speed = Math.Max(curveSpeed, oneSecondFloor);
+                    var maxDelta = speed * dt;
+                    if (absDiff <= maxDelta) {
+                        _displayedXP = targetXP;
+                    } else {
+                        _displayedXP += Math.Sign(diff) * maxDelta;
+                    }
                 }
                 else
                 {
@@ -178,19 +192,20 @@ namespace SkillSouls
                 }
             }
 
-            int shownXP = Mathf.RoundToInt(_displayedXP);
+            int shownXP = (int)Math.Round(_displayedXP);
             PlayerXPLabel.text = $"<color=#fc5>☀ {shownXP:N0}";
 
-            UpdateDiffLabel(dt);
+            UpdateDiffLabel(dt, _XPDiffLabelXOffset);
         }
 
-        private static void UpdateDiffLabel(float dt)
+        private static void UpdateDiffLabel(float dt, float offset)
         {
             if (XPDiffLabel == null)
             {
                 return;
             }
 
+            XPDiffLabel.rectTransform.anchoredPosition = new Vector2(offset, XPDiffLabel.rectTransform.anchoredPosition.y);
             if (_diffFadeTimer > 0f && _pendingDelta != 0)
             {
                 _diffFadeTimer = Mathf.Max(0f, _diffFadeTimer - dt);

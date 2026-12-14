@@ -150,33 +150,6 @@ namespace SkillSouls {
             return false;
         }
 
-        // Game patches =================================
-
-        private static void RPC_OnCreatureDeathXP(long senderPeerId, int exp, Vector3 deathPos) {
-            Player localPlayer = Player.m_localPlayer;
-            if (localPlayer == null) return;
-
-            if (Vector3.Distance(localPlayer.transform.position, deathPos) > 150f)
-                return;
-
-            int currentXP = 0;
-            if (localPlayer.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string raw)) {
-                int.TryParse(raw, out currentXP);
-            }
-
-            int newXP = Mathf.RoundToInt(exp * SkillSouls.GetSoulsGainMultiplier) + currentXP;
-            // SkillSouls.logger.LogInfo($"Awarding XP: {exp}, NewXP: {newXP}");
-            localPlayer.m_customData[SkillSouls.PlayerXPKey] = newXP.ToString();
-        }
-
-        [HarmonyPatch(typeof(Game), "Start")]
-        [HarmonyPostfix]
-        private static void GameStartPostfix() {
-            if (ZRoutedRpc.instance == null) return;
-
-            ZRoutedRpc.instance.Register<int, Vector3>("OnCreatureDeathXP", RPC_OnCreatureDeathXP);
-        }
-
         // Character patches =================================
 
         [HarmonyPatch(typeof(Character), "OnDeath")]
@@ -190,6 +163,9 @@ namespace SkillSouls {
 
             string creatureName = Utils.GetPrefabName(__instance.gameObject);
             Vector3 deathPos = __instance.transform.position;
+
+            if (Vector3.Distance(localPlayer.transform.position, deathPos) > 150f)
+                return;
 
             if (!CreatureToMaxDamage.TryGetValue(creatureName, out var creatureMaxDamage)) {
                 SkillSouls.logger.LogWarning($"WARNING!!!!!!!! Creature {creatureName} does not have a max damage entry. Using 0.");
@@ -224,12 +200,14 @@ namespace SkillSouls {
             // var b = creatureBiomeLevel < 0 || creatureBiomeLevel >= biomeStrs.Length ? "Unknown" : biomeStrs[creatureBiomeLevel];
             // SkillSouls.logger.LogInfo($"~~~ Creature killed! Name: {creatureName}, Biome: {b}, Biome Lv: {creatureBiomeLevel}, HP: {__instance.m_health}, MaxDam: {creatureMaxDamage}, Lv: {__instance.GetLevel()}, Exp: {exp}");
 
-            ZRoutedRpc.instance?.InvokeRoutedRPC(
-                ZRoutedRpc.Everybody,
-                "OnCreatureDeathXP",
-                exp,
-                deathPos
-            );
+            int currentXP = 0;
+            if (localPlayer.m_customData.TryGetValue(SkillSouls.PlayerXPKey, out string raw)) {
+                int.TryParse(raw, out currentXP);
+            }
+
+            int newXP = Mathf.RoundToInt(exp * SkillSouls.GetSoulsGainMultiplier) + currentXP;
+            // SkillSouls.logger.LogInfo($"Awarding XP: {exp}, NewXP: {newXP}");
+            localPlayer.m_customData[SkillSouls.PlayerXPKey] = newXP.ToString();
         }
 
         // Player patches =================================
@@ -327,7 +305,7 @@ namespace SkillSouls {
             }
 
             // This is the player's "key" to be able to reclaim their souls. It will change if they die again.
-            var tombId = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var tombId = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + UnityEngine.Random.Range(0, 9999);
 
             // SkillSouls.logger.LogInfo($"Player Death! Dropping Exp: {currentXP}");
             __instance.m_customData[SkillSouls.PlayerGraveXPKey] = currentXP;
@@ -409,23 +387,30 @@ namespace SkillSouls {
             if (storedXp <= 0)
                 return true; // No soul XP stored; let vanilla UpdateDespawn handle it normally
 
-            Player ownerPlayer = Traverse.Create(__instance).Method("FindOwner").GetValue<Player>();
-            if (ownerPlayer != null) {
-                long tombId = zdo.GetLong(TombIdHash, 0L);
-                long playerGraveId = 0L;
-                if (ownerPlayer.m_customData != null &&
-                    ownerPlayer.m_customData.TryGetValue(SkillSouls.PlayerGraveIDKey, out string rawGID)) {
-                    long.TryParse(rawGID, out playerGraveId);
-                }
+            Player localPlayer = Player.m_localPlayer;
+            if (localPlayer == null)
+                return false;
 
-                // Only wipe XP if this tombstone was stamped with an old tombId that no longer matches
-                if (tombId != 0L && tombId != playerGraveId) {
-                    if (!nview.IsOwner())
-                        nview.ClaimOwnership();
+            long tombOwnerId = Traverse.Create(__instance).Method("GetOwner").GetValue<long>();
+            long localPlayerId = localPlayer.GetPlayerID();
 
-                    zdo.Set(TombXpHash, 0);
-                    return true;
-                }
+            if (tombOwnerId != 0L && tombOwnerId != localPlayerId)
+                return true; // not our tombstone, handle it normally.
+
+            long tombId = zdo.GetLong(TombIdHash, 0L);
+            long playerGraveId = 0L;
+            if (localPlayer.m_customData != null &&
+                localPlayer.m_customData.TryGetValue(SkillSouls.PlayerGraveIDKey, out string rawGID)) {
+                long.TryParse(rawGID, out playerGraveId);
+            }
+
+            // Only wipe XP if this tombstone was stamped with an old tombId that no longer matches
+            if (tombId != 0L && tombId != playerGraveId) {
+                if (!nview.IsOwner())
+                    nview.ClaimOwnership();
+
+                zdo.Set(TombXpHash, 0);
+                return true;
             }
 
             // Keep alive while unclaimed soul XP belongs to the current death (or owner isn't loaded)

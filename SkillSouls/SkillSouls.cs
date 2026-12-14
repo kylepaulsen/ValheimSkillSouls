@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
@@ -19,7 +18,6 @@ namespace SkillSouls {
         const string pluginName = "SkillSouls";
         const string pluginVersion = "1.0.0";
         public static ManualLogSource logger = BepInEx.Logging.Logger.CreateLogSource(pluginName);
-        public static SpawnSystem activeSpawnSystem;
         public static string PlayerXPKey = "SkillSouls_PlayerXP";
         public static string PlayerGraveXPKey = "SkillSouls_PlayerGraveXP";
         // This remembers the last tombstone created, so the player can only recaim from that ts.
@@ -48,7 +46,6 @@ namespace SkillSouls {
             harmony = new Harmony(pluginGUID);
             harmony.PatchAll(Assembly.GetExecutingAssembly());
 
-            // logger.LogInfo($"{pluginName} v{pluginVersion} loaded. DeathRespawnBehavior={DeathRespawnBehavior.Value}, ValidSpawnRadiusNear={ValidSpawnRadiusNear.Value}, ValidSpawnRadiusFar={ValidSpawnRadiusFar.Value}, DisallowedBiomes={DisallowedBiomes.Value}, MinElevationAboveWater={MinElevationAboveWater.Value}");
             logger.LogInfo($"{pluginName} v{pluginVersion} loaded.");
         }
 

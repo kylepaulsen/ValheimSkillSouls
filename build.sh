@@ -9,6 +9,7 @@ RUNTIME_ID="win-x64"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$SCRIPT_DIR/$PROJECT_NAME"
+LIBS_DIR="/c/Program Files (x86)/Steam/steamapps/common/Valheim/valheim_Data/Managed"
 PLUGINS_DIR="/c/Program Files (x86)/Steam/steamapps/common/Valheim/BepInEx/plugins"
 
 resolve_config() {
@@ -34,6 +35,12 @@ resolve_config() {
 }
 
 # TASKS ==============================
+
+setup() {
+  echo "==> Copying libs..."
+  mkdir -p "$SCRIPT_DIR/libs"
+  cp "$LIBS_DIR"/*.dll "$SCRIPT_DIR/libs/"
+}
 
 build() {
   local CONFIG=""

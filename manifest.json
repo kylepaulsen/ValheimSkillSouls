@@ -1,10 +1,9 @@
 {
     "name": "SkillSouls",
     "description": "Dark Souls leveling in Valheim.",
-    "website_url": "",
+    "website_url": "https://github.com/kylepaulsen/ValheimSkillSouls",
     "version_number": "1.0.0",
-    "dependencies": {
-        "BepInEx/BepInEx_core": "5.4.2110",
-        "BepInEx/BepInEx_pack_0Harmony2": "2.3.3"
-    }
+    "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2360"
+    ]
 }

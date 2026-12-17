@@ -20,18 +20,33 @@ namespace SkillSouls {
             ["Writhan"] = 0.7,
             ["BlobElite"] = 0.7,
             ["Wolf"] = 1.5,
+            ["Dragon"] = 0.7,
             ["BlobTar"] = 1.4,
+            ["GoblinKing"] = 1.6,
             ["Charred_Twitcher"] = 1.2,
             ["Greydwarf_Shaman_Frozen"] = 0.7,
             ["Charred_Archer"] = 2.0,
             ["Charred_Mage"] = 1.7,
+            ["SeekerBrood"] = 0.15,
+            ["Gjall"] = 2.5,
+            ["SeekerQueen"] = 1.1,
             ["Mistile"] = 0.0,
             ["DvergerMage"] = 0.8,
             ["DvergerMageFire"] = 1.4,
             ["DvergerMageIce"] = 0.8,
             ["DvergerMageSupport"] = 1.15,
+            ["Morgen"] = 2.5,
+            ["Fader"] = 1.2,
             ["JotunWitch"] = 1.25,
             ["TrollFrost"] = 1.5,
+            ["Aspect_Eikthyr"] = 2.0,
+            ["Aspect_Elder"] = 2.0,
+            ["Aspect_Bonemass"] = 2.0,
+            ["Aspect_Moder"] = 2.0,
+            ["Aspect_Yagluth"] = 2.0,
+            ["Aspect_SeekerQueen"] = 2.0,
+            ["Aspect_Fader"] = 2.0,
+            ["FrozenKing_p3"] = 2.0,
         };
 
         public enum BiomeLevels {
@@ -178,12 +193,11 @@ namespace SkillSouls {
 
             var healthPower = 0.6;
             var damagePower = 1.3;
-            var bossAdjustmentFactor = __instance.IsBoss() ? 3.0 : 1.0;
+            var bossAdjustmentFactor = __instance.IsBoss() ? 10.0 : 1.0;
             var creatureAdjustmentFactor = creatureAdjustments.TryGetValue(creatureName, out var adj) ? adj : 1.0;
-            // var passiveCreatureAdjustmentFactor = creatureMaxDamage == 0 ? 0.3 : 1.0;
             var biomeMult = 2.0;
             var expPower = 1.0;
-            var starMult = Math.Min(Math.Max(1, Math.Pow(2, __instance.GetLevel() - 1)), 10);
+            var starMult = Math.Min(Math.Max(1, Math.Pow(3, __instance.GetLevel() - 1)), 15);
             int exp = (int)Math.Floor(
                 Math.Pow(
                     (Math.Pow(__instance.m_health, healthPower) + Math.Pow(1 + creatureMaxDamage, damagePower)) *
